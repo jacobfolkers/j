@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reaction Time Task</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background: #f4f4f4;
+    }
+
+    .screen {
+      display: none;
+      height: 100vh;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+    }
+
+    .active {
+      display: flex;
+    }
+
+    #circle {
+      width: 100px;
+      height: 100px;
+      background: red;
+      border-radius: 50%;
+      position: absolute;
+      display: none;
+      cursor: pointer;
+    }
+
+    button {
+      padding: 12px 20px;
+      font-size: 16px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div id="welcomeScreen" class="screen active">
+  <h1>Reaction Time Task</h1>
+  <input id="participantId" placeholder="Participant ID">
+  <button onclick="startTask()">Start</button>
+</div>
+
+<div id="taskScreen" class="screen">
+  <div id="circle"></div>
+  <h2 id="trialText"></h2>
+</div>
+
+<div id="resultsScreen" class="screen">
+  <h1>Done!</h1>
+  <p id="avg"></p>
+  <canvas id="chart"></canvas>
+</div>
+
+<script>
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyAbzavQtxKIDlU6rHkD7Bq21xZw4G0RVuFjOIY6ikY2efzjZrW_DPXoSxT7w9dfB8m/exec";
+
+let participantID = "";
+let trials = [];
+let trialNum = 0;
+let startTime;
+
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function randomID() {
+  return Math.random().toString(36).substring(2, 10);
+}
+
+function startTask() {
+  participantID = document.getElementById("participantId").value || randomID();
+  trials = [];
+  trialNum = 0;
+  show("taskScreen");
+  nextTrial();
+}
+
+function nextTrial() {
+  if (trialNum >= 10) return endTask();
+
+  trialNum++;
+  document.getElementById("trialText").innerText = "Trial " + trialNum;
+
+  const circle = document.getElementById("circle");
+  circle.style.display = "none";
+
+  setTimeout(() => {
+    const x = Math.random() * (window.innerWidth - 100);
+    const y = Math.random() * (window.innerHeight - 100);
+
+    circle.style.left = x + "px";
+    circle.style.top = y + "px";
+    circle.style.display = "block";
+
+    startTime = performance.now();
+  }, 500);
+}
+
+document.getElementById("circle").onclick = () => {
+  const rt = Math.round(performance.now() - startTime);
+
+  trials.push({
+    Participant_ID: participantID,
+    Trial_Number: trialNum,
+    Reaction_Time: rt
+  });
+
+  nextTrial();
+};
+
+async function sendData() {
+  for (let t of trials) {
+    await fetch(WEB_APP_URL, {
+      method: "POST",
+      mode: "no-cors",
+      body: JSON.stringify(t)
+    });
+  }
+}
+
+function avg(arr) {
+  return arr.reduce((a,b)=>a+b,0)/arr.length;
+}
+
+async function endTask() {
+  show("resultsScreen");
+
+  const values = trials.map(t => t.Reaction_Time);
+  const average = avg(values);
+
+  document.getElementById("avg").innerText =
+    "Your average: " + average.toFixed(2) + " ms";
+
+  await sendData();
+
+  const res = await fetch(WEB_APP_URL);
+  const data = await res.json();
+
+  const ctx = document.getElementById("chart");
+
+  new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: data,
+      datasets: [{
+        label: "Reaction Times",
+        data: data
+      }]
+    }
+  });
+}
+</script>
+
+</body>
+</html>
